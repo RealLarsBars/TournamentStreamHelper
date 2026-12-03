@@ -7,6 +7,8 @@ When TSH stops following the stream queue, anyone in Twitch chat can type
     !tsh           anyone: say what TSH is showing and whether it follows the queue
     !retrack off   mods: turn !retrack off (for nights sets are picked by hand)
     !retrack on    mods: turn it back on
+    !score 2-1     mods: set the score, left side first (!score reset for 0-0)
+    !swap          mods: swap the players, characters and scores between sides
 
 Settings live under "twitch_bot" (Settings > Twitch Chat). The bot signs in
 with Twitch's device code flow: TSH shows a code, you approve it on
@@ -65,6 +67,25 @@ def is_mod(tags: dict) -> bool:
     return tags.get("mod") == "1" or bool(names & {"broadcaster", "moderator"})
 
 
+def showing(status: dict) -> str:
+    """'Alice 2 - 1 Bob' for the set on screen."""
+    teams = status.get("teams") or [{}, {}]
+    n1 = (teams[0].get("name") or "").strip() or "Left"
+    n2 = (teams[1].get("name") or "").strip() or "Right"
+    return f"{n1} {teams[0].get('score', 0)} - {teams[1].get('score', 0)} {n2}"
+
+
+def parse_score(words: list) -> Optional[tuple]:
+    """'2-1', '2 - 1', '2 1' or 'reset' -> (left, right), else None."""
+    text = " ".join(words).lower().strip()
+    if text in ("reset", "0", "clear"):
+        return (0, 0)
+    parts = text.replace("-", " ").replace(":", " ").split()
+    if len(parts) == 2 and all(p.isdigit() and len(p) <= 2 for p in parts):
+        return (int(parts[0]), int(parts[1]))
+    return None
+
+
 def describe(status: dict) -> str:
     """One chat line describing a TSH tracking status (see TSHScoreboardWidget.GetTrackingStatus)."""
     if not status.get("tournament"):
@@ -93,16 +114,20 @@ class TwitchChatBot:
     track(stream_name_or_None) -> station dict or None, puts TSH back on a queue.
     status() -> dict from GetTrackingStatus().
     say(text) sends a chat message.
+    set_score(left, right) and swap() change the scoreboard (mod-only commands).
     """
 
     def __init__(self, track: Callable[[Optional[str]], Optional[dict]], status: Callable[[], dict],
                  say: Callable[[str], None], channel: str, stream_name: str = "",
+                 set_score: Callable[[int, int], None] = None, swap: Callable[[], None] = None,
                  cooldown: int = 30, locked: bool = False,
                  on_lock: Callable[[bool], None] = lambda locked: None,
                  settle: float = 4.0, clock: Callable[[], float] = time.monotonic,
                  sleep: Callable[[float], None] = time.sleep):
         self.track = track
         self.status = status
+        self.set_score = set_score
+        self.swap = swap
         self.say = say
         self.channel = channel.lower().lstrip("#")
         self.stream_name = stream_name.strip()
@@ -137,6 +162,18 @@ class TwitchChatBot:
                          else "!retrack is on again.")
             elif cmd == "!retrack":
                 self.retrack(who, mod)
+            elif cmd == "!score" and mod and self.set_score:
+                score = parse_score(words[1:])
+                if score is None:
+                    self.say("Use !score 2-1 (left side first) or !score reset.")
+                    return
+                self.set_score(*score)
+                logger.info(f"[Twitch] {who} set the score to {score[0]}-{score[1]}")
+                self.say("Now showing: " + showing(self.status()))
+            elif cmd == "!swap" and mod and self.swap:
+                self.swap()
+                logger.info(f"[Twitch] {who} swapped sides")
+                self.say("Swapped. Now showing: " + showing(self.status()))
         except Exception as e:  # never let one command kill the bot
             logger.error(f"[Twitch] {cmd} failed: {e}")
             self.say("Sorry, that didn't work. Someone at the venue may need to check TSH.")
@@ -391,6 +428,7 @@ class TSHTwitchBot:
                 return TwitchChatBot(
                     track=self._track, status=self._status, say=say, channel=channel,
                     stream_name=stream_name or "", cooldown=int(cooldown or 30),
+                    set_score=self._set_score, swap=self._swap,
                     locked=bool(self._setting("locked", False)),
                     on_lock=lambda v: self._set("locked", v))
 
@@ -407,6 +445,14 @@ class TSHTwitchBot:
     def _track(self, stream):
         from .Helpers.TSHQtHelper import gui_thread_sync
         return gui_thread_sync(lambda: self._scoreboard().TrackStream(stream))()
+
+    def _set_score(self, left, right):
+        from .Helpers.TSHQtHelper import gui_thread_sync
+        gui_thread_sync(lambda: self._scoreboard().SetScore(left, right))()
+
+    def _swap(self):
+        from .Helpers.TSHQtHelper import gui_thread_sync
+        gui_thread_sync(lambda: self._scoreboard().SwapTeams())()
 
     def _status(self):
         from .Helpers.TSHQtHelper import gui_thread_sync

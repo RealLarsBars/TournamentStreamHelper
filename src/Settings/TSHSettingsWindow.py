@@ -285,7 +285,7 @@ class TSHSettingsWindow(QDialog):
         # Add Twitch chat bot settings
         twitchSettings = []
         twitchSettings.append((
-            QApplication.translate("settings.twitch_bot", "Enable Twitch chat commands (!retrack, !tsh)"),
+            QApplication.translate("settings.twitch_bot", "Enable Twitch chat commands (!retrack, !tsh, !score, !swap)"),
             "enabled",
             "checkbox",
             False,
@@ -293,7 +293,9 @@ class TSHSettingsWindow(QDialog):
             QApplication.translate("settings.twitch_bot",
                 "!retrack puts TSH back on the start.gg stream queue. Anyone in chat can use it, with a cooldown.") + "\n" +
             QApplication.translate("settings.twitch_bot",
-                "!tsh says what TSH is showing. Mods can type !retrack off / !retrack on.")
+                "!tsh says what TSH is showing. Mods can type !retrack off / !retrack on.") + "\n" +
+            QApplication.translate("settings.twitch_bot",
+                "Mods can also set the score with !score 2-1 (left side first) or !score reset, and swap sides with !swap.")
         ))
         twitchSettings.append((
             QApplication.translate("settings.twitch_bot", "Twitch channel"),

@@ -101,3 +101,44 @@ def test_status_and_errors():
     assert "didn't work" in said[-1]
     bot.handle(msg("hello chat"))
     assert len(said) == 2
+
+
+def test_parse_score():
+    assert tb.parse_score(["2-1"]) == (2, 1)
+    assert tb.parse_score(["2", "-", "1"]) == (2, 1)
+    assert tb.parse_score(["0", "3"]) == (0, 3)
+    assert tb.parse_score(["reset"]) == (0, 0)
+    for bad in (["two-one"], ["2-1-0"], [], ["100-1"]):
+        assert tb.parse_score(bad) is None
+
+
+def make_mod_bot():
+    board = {"score": [0, 0], "names": ["Alice", "Bob"]}
+    said = []
+
+    def status():
+        return {"tournament": "x", "teams": [{"name": board["names"][i], "score": board["score"][i]} for i in (0, 1)]}
+
+    def set_score(l, r):
+        board["score"] = [l, r]
+
+    def swap():
+        board["score"].reverse(); board["names"].reverse()
+    bot = tb.TwitchChatBot(track=lambda n: None, status=status, say=said.append, channel="sfmelee",
+                           set_score=set_score, swap=swap, sleep=lambda s: None)
+    return bot, board, said
+
+
+def test_score_and_swap_are_mod_only():
+    bot, board, said = make_mod_bot()
+    bot.handle(msg("!score 2-1"))
+    bot.handle(msg("!swap"))
+    assert board["score"] == [0, 0] and said == []
+    bot.handle(msg("!score 2-1", badges="moderator/1"))
+    assert board["score"] == [2, 1] and said[-1] == "Now showing: Alice 2 - 1 Bob"
+    bot.handle(msg("!swap", badges="moderator/1"))
+    assert said[-1] == "Swapped. Now showing: Bob 1 - 2 Alice"
+    bot.handle(msg("!score reset", badges="broadcaster/1"))
+    assert board["score"] == [0, 0]
+    bot.handle(msg("!score abc", badges="moderator/1"))
+    assert "!score 2-1" in said[-1]

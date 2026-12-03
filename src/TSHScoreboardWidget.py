@@ -908,6 +908,12 @@ class TSHScoreboardWidget(QWidget):
 
             StateManager.ReleaseSaving()
 
+    def SetScore(self, left: int, right: int):
+        """Set the score as shown on screen (left - right)."""
+        for name, value in (("score_left", left), ("score_right", right)):
+            box = self.scoreColumn.findChild(QSpinBox, name)
+            box.setValue(max(box.minimum(), min(box.maximum(), int(value))))
+
     def ResetScore(self):
         self.scoreColumn.findChild(QSpinBox, "score_left").setValue(0)
         self.scoreColumn.findChild(QSpinBox, "score_right").setValue(0)
