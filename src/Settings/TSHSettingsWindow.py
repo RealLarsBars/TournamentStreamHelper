@@ -282,6 +282,52 @@ class TSHSettingsWindow(QDialog):
         self.add_setting_widget(QApplication.translate(
             "settings", "Default Display Options"), SettingsWidget("display_options", displaySettings))
 
+        # Add Twitch chat bot settings
+        twitchSettings = []
+        twitchSettings.append((
+            QApplication.translate("settings.twitch_bot", "Enable Twitch chat commands (!retrack, !tsh)"),
+            "enabled",
+            "checkbox",
+            False,
+            None,
+            QApplication.translate("settings.twitch_bot",
+                "!retrack puts TSH back on the start.gg stream queue. Anyone in chat can use it, with a cooldown.") + "\n" +
+            QApplication.translate("settings.twitch_bot",
+                "!tsh says what TSH is showing. Mods can type !retrack off / !retrack on.")
+        ))
+        twitchSettings.append((
+            QApplication.translate("settings.twitch_bot", "Twitch channel"),
+            "channel",
+            "textbox",
+            ""
+        ))
+        twitchSettings.append((
+            QApplication.translate("settings.twitch_bot", "Twitch app Client ID"),
+            "client_id",
+            "textbox",
+            "",
+            None,
+            QApplication.translate("settings.twitch_bot",
+                "Register an app at dev.twitch.tv/console with Client Type \"Public\" and paste its Client ID here.") + "\n" +
+            QApplication.translate("settings.twitch_bot",
+                "TSH then shows a code to sign in the bot account on twitch.tv/activate.")
+        ))
+        twitchSettings.append((
+            QApplication.translate("settings.twitch_bot", "start.gg stream name (if different from the channel)"),
+            "stream_name",
+            "textbox",
+            ""
+        ))
+        twitchSettings.append((
+            QApplication.translate("settings.twitch_bot", "!retrack cooldown (seconds)"),
+            "cooldown",
+            "spinbox",
+            30
+        ))
+
+        self.add_setting_widget(QApplication.translate(
+            "settings", "Twitch Chat"), SettingsWidget("twitch_bot", twitchSettings))
+
         # Add Bluesky settings
         bskySettings = []
         bskySettings.append((

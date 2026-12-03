@@ -461,6 +461,10 @@ class Window(QMainWindow):
         self.webserver = WebServer(
             parent=self, stageWidget=self.stageWidget, commentaryWidget=commentary)
         self.webserver.start()
+
+        # Twitch chat commands (!retrack / !tsh). Does nothing until enabled in Settings > Twitch Chat.
+        from .TSHTwitchBot import TSHTwitchBot
+        TSHTwitchBot.instance = TSHTwitchBot()
         self.signals.GameChanged.connect(self.webserver.ws_program_state)
         self.signals.GameChanged.connect(self.webserver.ws_get_characters)
         self.stageWidget.stageStrikeLogic.signals.state_updated.connect(self.webserver.ws_ruleset)
