@@ -408,9 +408,18 @@ class WebServerActions(QThread):
         self._get_scoreboard(scoreboard).signals.SetSelection.emit()
         return "OK"
 
-    def pull_stream_set(self, scoreboard):
-        self._get_scoreboard(scoreboard).signals.StreamSetSelection.emit()
+    @gui_thread_sync
+    def pull_stream_set(self, scoreboard, stream=None):
+        station = self._get_scoreboard(scoreboard).TrackStream(stream or None)
+        if not station:
+            if not TSHTournamentDataProvider.instance.provider:
+                abort(409, "No tournament loaded in TSH")
+            abort(409, "No stream to track: pick one once in TSH, or pass ?stream=<start.gg stream name>")
         return "OK"
+
+    @gui_thread_sync
+    def tracking_status(self, scoreboard):
+        return self._get_scoreboard(scoreboard).GetTrackingStatus()
 
     def pull_user_set(self):
         self._get_scoreboard(1).signals.UserSetSelection.emit()

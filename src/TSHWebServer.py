@@ -424,13 +424,19 @@ class WebServer(QThread):
     # Pulls Current Stream Set
     @app.route('/scoreboard<scoreboardNumber>-pull-stream')
     def pull_stream_set(scoreboardNumber):
-        return WebServer.actions.pull_stream_set(scoreboardNumber)
+        # Optional ?stream=<start.gg stream name>; otherwise re-tracks the last stream/station
+        return WebServer.actions.pull_stream_set(scoreboardNumber, request.args.get('stream'))
+
+    # What the scoreboard is showing and whether it is following a stream queue
+    @app.route('/scoreboard<scoreboardNumber>-tracking')
+    def tracking_status(scoreboardNumber):
+        return WebServer.actions.tracking_status(scoreboardNumber)
 
     @socketio.on('pull_stream')
     def ws_pull_stream_set(message):
         info = orjson.loads(message)
         WebServer.ws_emit('pull_stream', WebServer.actions.pull_stream_set(
-            info.get("scoreboardNumber", "1")))
+            info.get("scoreboardNumber", "1"), info.get("stream")))
 
     # Pulls Current User Set
     @app.route('/pull-user')

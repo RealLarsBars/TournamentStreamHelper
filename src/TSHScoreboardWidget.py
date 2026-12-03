@@ -74,7 +74,8 @@ class TSHScoreboardWidgetSignals(QObject):
     UpdateSetData = Signal(object)
     NewSetSelected = Signal(object)
     SetSelection = Signal()
-    StreamSetSelection = Signal()
+    # Optional stream name (str) or None to re-track the last stream/station
+    StreamSetSelection = Signal(object)
     StationSelection = Signal()
     StationSelected = Signal(object)
     StationSetsLoaded = Signal(object)
@@ -108,6 +109,7 @@ class TSHScoreboardWidget(QWidget):
         self.signals.StationSelected.connect(self.LoadStationSets)
         self.signals.StationSelection.connect(self.LoadStationSetClicked)
         self.signals.UserSetSelection.connect(self.LoadUserSetClicked)
+        self.signals.StreamSetSelection.connect(self.TrackStream)
         self.signals.ChangeSetData.connect(self.ChangeSetData)
 
         if self.scoreboardNumber == 1:
@@ -140,6 +142,10 @@ class TSHScoreboardWidget(QWidget):
         self.lastSetSelected = None
 
         self.lastStationSelected = None
+
+        # What the auto update timer is following right now: "set", "stream",
+        # "station", "user" or None when nothing is being followed
+        self.autoUpdateType = None
 
         self.autoUpdateTimer: QTimer = None
         self.timeLeftTimer: QTimer = None
@@ -922,6 +928,7 @@ class TSHScoreboardWidget(QWidget):
     def NewSetSelected(self, data):
         if not SettingsManager.Get("general.disable_autoupdate", False):
             self.StopAutoUpdate()
+            self.autoUpdateType = data.get("auto_update")
             self.autoUpdateTimer = QTimer()
             self.autoUpdateTimer.start(5000)
             self.timeLeftTimer = QTimer()
@@ -1019,6 +1026,7 @@ class TSHScoreboardWidget(QWidget):
             StateManager.ReleaseSaving()
 
     def StopAutoUpdate(self, clear_variables=False):
+        self.autoUpdateType = None
         if self.autoUpdateTimer != None:
             self.autoUpdateTimer.stop()
             self.autoUpdateTimer = None
@@ -1049,7 +1057,58 @@ class TSHScoreboardWidget(QWidget):
     def LoadStationSets(self, station):
         self.lastSetSelected = None
         self.lastStationSelected = station
+        # Remember it so it can be re-tracked remotely, even after a restart
+        SettingsManager.Set(f"scoreboard{self.scoreboardNumber}.last_station", station)
         TSHTournamentDataProvider.instance.LoadStationSets(self)
+
+    def TrackStream(self, streamName=None):
+        """Go back to following a start.gg stream (or station) queue.
+
+        With a stream name, follows that stream. Without one, follows the
+        stream/station that was last selected, if there is one.
+        Returns the station that is now followed, or None.
+        """
+        station = None
+        if streamName:
+            station = {"id": None, "identifier": str(streamName), "type": "stream"}
+        else:
+            station = self.lastStationSelected or SettingsManager.Get(
+                f"scoreboard{self.scoreboardNumber}.last_station", None)
+
+        if not station or not TSHTournamentDataProvider.instance.provider:
+            return None
+
+        self.LoadStationSets(station)
+        return station
+
+    def GetTrackingStatus(self):
+        """A small summary of what this scoreboard is showing and following."""
+        def team(n):
+            players = StateManager.Get(f"score.{self.scoreboardNumber}.team.{n}.player", {}) or {}
+            names = [p.get("name") for _, p in sorted(players.items()) if isinstance(p, dict) and p.get("name")]
+            return {
+                "name": StateManager.Get(f"score.{self.scoreboardNumber}.team.{n}.teamName", "") or " / ".join(names),
+                "players": names,
+                "score": StateManager.Get(f"score.{self.scoreboardNumber}.team.{n}.score", 0),
+            }
+
+        provider = TSHTournamentDataProvider.instance.provider
+        following = self.autoUpdateType if self.autoUpdateTimer is not None else None
+        station = self.lastStationSelected if following in ("stream", "station") else None
+        saved = self.lastStationSelected or SettingsManager.Get(
+            f"scoreboard{self.scoreboardNumber}.last_station", None)
+        return {
+            "scoreboard": self.scoreboardNumber,
+            "tournament": provider.url if provider else None,
+            "following": following,
+            "tracking_stream": following in ("stream", "station"),
+            "station": station,
+            "last_station": saved,
+            "set_id": StateManager.Get(f"score.{self.scoreboardNumber}.set_id"),
+            "phase": StateManager.Get(f"score.{self.scoreboardNumber}.phase", ""),
+            "match": StateManager.Get(f"score.{self.scoreboardNumber}.match", ""),
+            "teams": [team(1), team(2)],
+        }
 
     def LoadStationSetClicked(self):
         self.selectStationWindow.LoadStations()
